@@ -39,3 +39,7 @@ Hover over a word or select a passage. Hold **Right Option** to show its transla
 Choose a **Target language** under **Settings → Translation**. The model detects the source language. Select **Automatic** to use the prompt’s language rules: by default, Chinese translates into English and other languages into Simplified Chinese.
 
 Ollama's **Thinking** switch is off by default to keep translations fast. You can turn it on under **Settings → Translation** for models that support it.
+
+## Develop
+
+Run `./Scripts/test.sh` on macOS. See the [architecture guide](docs/architecture.md) for where to make changes.
