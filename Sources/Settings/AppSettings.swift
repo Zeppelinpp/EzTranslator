@@ -97,8 +97,13 @@ class AppSettings: ObservableObject {
         }
     }
 
+    private(set) var openAICredentialRevision = UUID()
+
     @Published var openAIAPIKey: String {
         didSet {
+            if effectiveOpenAIAPIKey != oldValue.trimmingCharacters(in: .whitespacesAndNewlines) {
+                openAICredentialRevision = UUID()
+            }
             save(openAIAPIKey, forKey: Keys.openAIAPIKey)
         }
     }
