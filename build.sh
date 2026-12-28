@@ -82,7 +82,12 @@ cp "$GENERATED_DIR/AppIcon-1024.png" "$ICONSET_DIR/icon_512x512@2x.png"
 
 iconutil -c icns "$ICONSET_DIR" -o "$GENERATED_DIR/AppIcon.icns"
 
-swiftc -o "$APP_PATH/Contents/MacOS/FloatTranslator" Sources/main.swift \
+sources=()
+while IFS= read -r -d '' source; do
+  sources+=("$source")
+done < <(find Sources -type f -name '*.swift' -print0)
+
+swiftc -o "$APP_PATH/Contents/MacOS/FloatTranslator" "${sources[@]}" \
   -target "$(uname -m)-apple-macosx$MINIMUM_MACOS_VERSION" \
   -framework Cocoa \
   -framework SwiftUI \
