@@ -7,15 +7,17 @@ final class RightOptionController {
     private let present: (NSPoint) -> Void
     private let hide: () -> Void
 
-    private var hoverTimer: Timer?
-    private var activationTimer: Timer?
-    private var isRightOptionPressed = false
-    private var isHoverTranslationActive = false
-    private var activeSelectedText: String?
-    private var lastHoveredWord: String = ""
-    private var lastSampledMouseLocation: CGPoint?
-    private let hoverMovementThreshold: CGFloat = 10
-    private let activationDelay: TimeInterval = 0.05
+    private var timers: [RightOptionSession.TimerKind: Timer] = [:]
+    private lazy var session = RightOptionSession(
+        capture: .init(
+            pointerLocation: { CGEvent(source: nil)?.location ?? .zero },
+            isSelectionTrusted: selectedTextService.isTrusted,
+            selectedText: selectedTextService.selectedText,
+            hasScreenCaptureAccess: hoverTextService.hasScreenCaptureAccess,
+            hoveredWord: hoverTextService.hoveredWordUsingOCR
+        ),
+        perform: { [weak self] in self?.perform($0) }
+    )
 
     init(
         monitor: SelectionMonitor,
@@ -32,146 +34,49 @@ final class RightOptionController {
     }
 
     func stop() {
-        activationTimer?.invalidate()
-        hoverTimer?.invalidate()
+        session.stop()
     }
 
     func handleFlagsChanged(_ event: NSEvent) {
-        let isRightOptionEvent = event.keyCode == 61
-        let isLeftOptionEvent = event.keyCode == 58
+        let key: RightOptionSession.Key
+        switch event.keyCode {
+        case 61: key = .rightOption
+        case 58: key = .leftOption
+        default: key = .other
+        }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let optionPressed = flags.contains(.option)
+        session.flagsChanged(key, optionPressed: flags.contains(.option))
+    }
 
-        if isLeftOptionEvent && optionPressed {
-            cancelHoverTranslation()
-            return
-        }
-
-        guard isRightOptionEvent else {
-            if !optionPressed {
-                cancelHoverTranslation()
+    private func perform(_ effect: RightOptionSession.Effect) {
+        switch effect {
+        case let .schedule(kind, interval, tolerance):
+            timers[kind]?.invalidate()
+            let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: kind == .polling) { [weak self] _ in
+                self?.session.timerFired(kind)
             }
-            return
-        }
-
-        if optionPressed {
-            guard !isRightOptionPressed else { return }
-            isRightOptionPressed = true
-            scheduleHoverTranslationActivation()
-        } else {
-            cancelHoverTranslation()
-        }
-    }
-
-    private func scheduleHoverTranslationActivation() {
-        activationTimer?.invalidate()
-        activationTimer = Timer.scheduledTimer(withTimeInterval: activationDelay, repeats: false) { [weak self] _ in
-            guard let self, self.isRightOptionPressed else { return }
-            self.beginHoverTranslation()
-        }
-        activationTimer?.tolerance = 0.1
-    }
-
-    private func beginHoverTranslation() {
-        guard !isHoverTranslationActive else { return }
-
-        isHoverTranslationActive = true
-        activeSelectedText = nil
-        _ = selectedTextService.requestTrustIfNeeded()
-        selectedTextService.reset()
-        hoverTimer?.invalidate()
-        lastSampledMouseLocation = nil
-        hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.18, repeats: true) { [weak self] _ in
-            self?.updateHoveredWordIfNeeded()
-        }
-        hoverTimer?.tolerance = 0.05
-        updateHoveredWord()
-    }
-
-    private func cancelHoverTranslation() {
-        activationTimer?.invalidate()
-        activationTimer = nil
-        isRightOptionPressed = false
-        endHoverTranslation()
-    }
-
-    private func endHoverTranslation() {
-        isHoverTranslationActive = false
-        hoverTimer?.invalidate()
-        hoverTimer = nil
-        activeSelectedText = nil
-        lastHoveredWord = ""
-        lastSampledMouseLocation = nil
-        selectedTextService.reset()
-        monitor.clearTransientContent()
-        hide()
-    }
-
-    private func updateHoveredWordIfNeeded() {
-        let cursorPoint = CGEvent(source: nil)?.location ?? .zero
-
-        guard shouldResample(for: cursorPoint) else { return }
-        lastSampledMouseLocation = cursorPoint
-        updateHoveredWord(at: cursorPoint)
-    }
-
-    private func updateHoveredWord() {
-        let cursorPoint = CGEvent(source: nil)?.location ?? .zero
-        lastSampledMouseLocation = cursorPoint
-        updateHoveredWord(at: cursorPoint)
-    }
-
-    private func updateHoveredWord(at cursorPoint: CGPoint) {
-        if !selectedTextService.isTrusted() {
+            timer.tolerance = tolerance
+            timers[kind] = timer
+        case let .cancel(kind):
+            timers.removeValue(forKey: kind)?.invalidate()
+        case .requestSelectionTrust:
+            _ = selectedTextService.requestTrustIfNeeded()
+        case .resetSelection:
+            selectedTextService.reset()
+        case .showSelectionPermission:
             monitor.showSelectionPermissionStatus()
-        }
-
-        if let activeSelectedText {
-            present(NSEvent.mouseLocation)
-
-            guard activeSelectedText != lastHoveredWord else { return }
-            lastHoveredWord = activeSelectedText
-            monitor.translateText(activeSelectedText)
-            return
-        }
-
-        if let selectedText = selectedTextService.selectedText() {
-            activeSelectedText = selectedText
-            present(NSEvent.mouseLocation)
-
-            guard selectedText != lastHoveredWord else { return }
-            lastHoveredWord = selectedText
-            monitor.translateText(selectedText)
-            return
-        }
-
-        guard hoverTextService.hasScreenCaptureAccess() else {
+        case .showScreenCapturePermission:
             monitor.showPermissionStatus()
-            present(NSEvent.mouseLocation)
-            return
-        }
-
-        let hoveredWord = hoverTextService.hoveredWordUsingOCR(at: cursorPoint)
-
-        guard let hoveredWord else {
-            lastHoveredWord = ""
+        case .showIdle:
             monitor.showIdleStatus()
+        case .clearTransientContent:
+            monitor.clearTransientContent()
+        case .presentAtPointer:
+            present(NSEvent.mouseLocation)
+        case .hide:
             hide()
-            return
+        case let .translate(text):
+            monitor.translateText(text)
         }
-
-        present(NSEvent.mouseLocation)
-
-        guard hoveredWord != lastHoveredWord else { return }
-        lastHoveredWord = hoveredWord
-        monitor.translateText(hoveredWord)
-    }
-
-    private func shouldResample(for cursorPoint: CGPoint) -> Bool {
-        guard let lastSampledMouseLocation else { return true }
-
-        let dx = cursorPoint.x - lastSampledMouseLocation.x
-        let dy = cursorPoint.y - lastSampledMouseLocation.y
-        return sqrt((dx * dx) + (dy * dy)) >= hoverMovementThreshold
     }
 }
