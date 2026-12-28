@@ -5,6 +5,7 @@ func runRightOptionTests() throws {
     try rightOptionPollsFromTheLastSample()
     try rightOptionPinsSelection()
     try rightOptionShowsPermissionsInOrder()
+    try rightOptionKeepsAnOCRRequestWithoutAccessibility()
 }
 
 private func rightOptionFlagsControlTheHold() throws {
@@ -120,8 +121,8 @@ private func rightOptionPinsSelection() throws {
     probe.selectionTrusted = false
     session.timerFired(.polling)
     try probe.expectCalls(
-        [.pointer, .selectionTrust, .effect(.showSelectionPermission), .effect(.presentAtPointer)],
-        "A pinned selection still presents without reading selection or screen access again"
+        [.pointer, .selectionTrust, .effect(.presentAtPointer)],
+        "A pinned selection still presents without replacing its translation with a permission message"
     )
 
     session.flagsChanged(.rightOption, optionPressed: false)
@@ -159,6 +160,52 @@ private func rightOptionShowsPermissionsInOrder() throws {
         .pointer, .selectionTrust, .effect(.showSelectionPermission), .selectedText, .screenAccess,
         .ocr(probe.point), .effect(.presentAtPointer), .effect(.translate("fallback"))
     ], "With screen access, OCR still runs after the Accessibility status and selection attempt")
+
+    probe.point.x = 20
+    probe.screenAccess = false
+    session.timerFired(.polling)
+    try probe.expectCalls([
+        .pointer, .selectionTrust, .selectedText, .screenAccess,
+        .effect(.showScreenCapturePermission), .effect(.presentAtPointer)
+    ], "Denied screen access replaces the current OCR translation with permission guidance")
+
+    probe.point.x = 30
+    probe.screenAccess = true
+    session.timerFired(.polling)
+    try probe.expectCalls([
+        .pointer, .selectionTrust, .effect(.showSelectionPermission), .selectedText, .screenAccess,
+        .ocr(probe.point), .effect(.presentAtPointer), .effect(.translate("fallback"))
+    ], "Restored screen access can translate the same word again")
+}
+
+private func rightOptionKeepsAnOCRRequestWithoutAccessibility() throws {
+    let settings = TranslationSettings(instructions: "Translate to French", provider: .ollama(model: "test", think: false))
+    let monitor = SelectionMonitor(translator: TranslatorService(settings: { settings }, request: { _, _, _ in }))
+    var pointer = CGPoint.zero
+    let session = RightOptionSession(
+        capture: .init(
+            pointerLocation: { pointer },
+            isSelectionTrusted: { false },
+            selectedText: { nil },
+            hasScreenCaptureAccess: { true },
+            hoveredWord: { _ in "hello" }
+        ),
+        perform: { effect in
+            switch effect {
+            case .showSelectionPermission: monitor.showSelectionPermissionStatus()
+            case .translate(let text): monitor.translateText(text)
+            default: break
+            }
+        }
+    )
+
+    session.flagsChanged(.rightOption, optionPressed: true)
+    session.timerFired(.activation)
+    try expect(monitor.selectedText == "hello" && monitor.isTranslating, "OCR should start a request without Accessibility")
+
+    pointer.x = 10
+    session.timerFired(.polling)
+    try expect(monitor.selectedText == "hello" && monitor.isTranslating, "Sampling the same OCR word should leave its request active")
 }
 
 private let start: [RightOptionProbe.Call] = [.effect(.schedule(.activation, interval: 0.05, tolerance: 0.1))]

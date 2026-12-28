@@ -101,7 +101,8 @@ final class RightOptionSession {
         }
         lastSampledPointer = point
 
-        if !capture.isSelectionTrusted() {
+        // Missing Accessibility should not interrupt a translation already chosen during this hold.
+        if !capture.isSelectionTrusted() && lastRequestedText.isEmpty {
             perform(.showSelectionPermission)
         }
 
@@ -112,6 +113,7 @@ final class RightOptionSession {
         }
 
         guard capture.hasScreenCaptureAccess() else {
+            lastRequestedText = ""
             perform(.showScreenCapturePermission)
             perform(.presentAtPointer)
             return
