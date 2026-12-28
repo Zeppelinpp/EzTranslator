@@ -855,10 +855,28 @@ struct FloatingWindowView: View {
     }
 }
 
+final class PermissionStatus: ObservableObject {
+    struct Snapshot: Equatable {
+        var screenRecording = false
+        var accessibility = false
+    }
+
+    @Published private(set) var current = Snapshot()
+
+    func update(screenRecording: Bool, accessibility: Bool) {
+        let snapshot = Snapshot(screenRecording: screenRecording, accessibility: accessibility)
+        if current != snapshot {
+            current = snapshot
+        }
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
+    @ObservedObject var permissions: PermissionStatus
     let onClearCache: () -> Void
     let onRequestScreenRecordingPermission: () -> Void
+    let onOpenScreenRecordingSettings: () -> Void
     let onOpenAccessibilitySettings: () -> Void
     @StateObject private var ollamaDiscovery = OllamaModelDiscovery()
 
@@ -946,18 +964,39 @@ struct SettingsView: View {
                             permissionRow(
                                 title: "Screen Recording",
                                 detail: "Reads the word beneath the pointer using OCR.",
-                                buttonTitle: "Request Access",
-                                action: onRequestScreenRecordingPermission
-                            )
+                                isGranted: permissions.current.screenRecording
+                            ) {
+                                HStack(spacing: 12) {
+                                    Button("Request Access", action: onRequestScreenRecordingPermission)
+                                    Button("Open System Settings", action: onOpenScreenRecordingSettings)
+                                        .buttonStyle(.link)
+                                }
+                                Text("If macOS asks, quit and reopen FloatTranslator to finish granting access.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
 
                             Divider()
 
                             permissionRow(
                                 title: "Accessibility",
                                 detail: "Reads text selected in other applications.",
-                                buttonTitle: "Open Settings",
-                                action: onOpenAccessibilitySettings
-                            )
+                                isGranted: permissions.current.accessibility
+                            ) {
+                                Button("Open System Settings", action: onOpenAccessibilitySettings)
+                            }
+
+                            if !permissions.current.screenRecording || !permissions.current.accessibility {
+                                Divider()
+
+                                DisclosureGroup("Already enabled in System Settings?") {
+                                    Text("After an ad hoc rebuild, macOS may keep an entry for the old build. Remove FloatTranslator from the affected list, add it again from Applications, then reopen the app.")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .padding(.top, 4)
+                                }
+                                .font(.caption)
+                            }
                         }
                     }
                 }
@@ -1124,24 +1163,45 @@ struct SettingsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
-    private func permissionRow(
+    private func permissionRow<Actions: View>(
         title: String,
         detail: String,
-        buttonTitle: String,
-        action: @escaping () -> Void
+        isGranted: Bool,
+        @ViewBuilder actions: () -> Actions
     ) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 13, weight: .medium))
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .medium))
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                if isGranted {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.green)
+                        .accessibilityLabel("Access allowed")
+                } else {
+                    Label {
+                        Text("Access needed")
+                            .foregroundStyle(.secondary)
+                    } icon: {
+                        Image(systemName: "exclamationmark.circle")
+                            .foregroundStyle(.orange)
+                    }
+                    .font(.caption.weight(.medium))
+                }
             }
+            .accessibilityElement(children: .combine)
 
-            Spacer()
-
-            Button(buttonTitle, action: action)
+            if !isGranted {
+                actions()
+            }
         }
     }
 
@@ -1195,13 +1255,15 @@ struct SettingsCard<Content: View>: View {
 }
 
 // MARK: - App Delegate
-class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: NSPanel!
     var statusItem: NSStatusItem!
     let monitor = SelectionMonitor()
     let appSettings = AppSettings.shared
     let hoverTextService = HoverTextService()
     let selectedTextService = SelectedTextService()
+    private let permissions = PermissionStatus()
+    private var permissionRefreshTimer: Timer?
 
     var settingsWindow: NSWindow?
     var localMonitor: Any?
@@ -1594,7 +1656,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
               let image = NSImage(contentsOf: url) else {
             return NSImage(systemSymbolName: "globe", accessibilityDescription: "FloatTranslator")
         }
-        image.size = NSSize(width: 18, height: 18)
+        image.size = NSSize(width: 20, height: 18)
+        image.accessibilityDescription = "FloatTranslator"
         return image
     }
 
@@ -1643,14 +1706,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             let content = SettingsView(
                 settings: appSettings,
+                permissions: permissions,
                 onClearCache: { [weak self] in
                     self?.monitor.clearCache(keepCurrentContent: true)
                 },
                 onRequestScreenRecordingPermission: { [weak self] in
                     self?.requestScreenRecordingPermission()
                 },
+                onOpenScreenRecordingSettings: { [weak self] in
+                    self?.openPrivacySettings("Privacy_ScreenCapture")
+                },
                 onOpenAccessibilitySettings: { [weak self] in
-                    self?.openAccessibilitySettings()
+                    self?.openPrivacySettings("Privacy_Accessibility")
                 }
             )
 
@@ -1662,6 +1729,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             )
 
             window.title = "Settings"
+            window.delegate = self
             window.isReleasedWhenClosed = false
             window.center()
             window.contentView = NSHostingView(rootView: content)
@@ -1672,18 +1740,41 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
-    @objc
-    func openAccessibilitySettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else {
+    func windowDidBecomeKey(_ notification: Notification) {
+        refreshPermissionStatus()
+        guard permissionRefreshTimer == nil else { return }
+
+        // System Settings can change access while our Settings window is in the background.
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            self?.refreshPermissionStatus()
+        }
+        timer.tolerance = 0.2
+        RunLoop.main.add(timer, forMode: .common)
+        permissionRefreshTimer = timer
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        permissionRefreshTimer?.invalidate()
+        permissionRefreshTimer = nil
+    }
+
+    private func refreshPermissionStatus() {
+        permissions.update(
+            screenRecording: hoverTextService.hasScreenCaptureAccess(),
+            accessibility: selectedTextService.isTrusted()
+        )
+    }
+
+    private func openPrivacySettings(_ pane: String) {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else {
             return
         }
-
         NSWorkspace.shared.open(url)
     }
 
-    @objc
-    func requestScreenRecordingPermission() {
+    private func requestScreenRecordingPermission() {
         _ = hoverTextService.requestScreenCaptureAccessIfNeeded()
+        refreshPermissionStatus()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -1693,6 +1784,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         activationTimer?.invalidate()
         hoverTimer?.invalidate()
+        permissionRefreshTimer?.invalidate()
 
         if let localMonitor {
             NSEvent.removeMonitor(localMonitor)
