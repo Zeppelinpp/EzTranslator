@@ -46,6 +46,7 @@ class AppSettings: ObservableObject {
         static let provider = "FloatTranslatorProvider"
         static let systemPrompt = "FloatTranslatorSystemPrompt"
         static let ollamaModel = "FloatTranslatorOllamaModel"
+        static let ollamaThinkingEnabled = "FloatTranslatorOllamaThinkingEnabled"
         static let openAIModel = "FloatTranslatorOpenAIModel"
         static let openAIBaseURL = "FloatTranslatorOpenAIBaseURL"
         static let openAIAPIKey = "FloatTranslatorOpenAIAPIKey"
@@ -66,6 +67,12 @@ class AppSettings: ObservableObject {
     @Published var ollamaModel: String {
         didSet {
             save(ollamaModel, forKey: Keys.ollamaModel)
+        }
+    }
+
+    @Published var ollamaThinkingEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(ollamaThinkingEnabled, forKey: Keys.ollamaThinkingEnabled)
         }
     }
 
@@ -93,6 +100,7 @@ class AppSettings: ObservableObject {
         provider = TranslationProvider(rawValue: providerRaw) ?? .ollama
         systemPrompt = defaults.string(forKey: Keys.systemPrompt) ?? Self.defaultSystemPrompt
         ollamaModel = defaults.string(forKey: Keys.ollamaModel) ?? Self.defaultOllamaModel
+        ollamaThinkingEnabled = defaults.bool(forKey: Keys.ollamaThinkingEnabled)
         openAIModel = defaults.string(forKey: Keys.openAIModel) ?? Self.defaultOpenAIModel
         openAIBaseURL = defaults.string(forKey: Keys.openAIBaseURL) ?? Self.defaultOpenAIBaseURL
         openAIAPIKey = defaults.string(forKey: Keys.openAIAPIKey) ?? ""
@@ -136,6 +144,7 @@ struct OllamaRequest: Codable {
     let model: String
     let prompt: String
     let stream: Bool
+    let think: Bool
     let options: OllamaOptions
 }
 
@@ -145,6 +154,10 @@ struct OllamaOptions: Codable {
 
 struct OllamaResponse: Codable {
     let response: String
+}
+
+struct OllamaErrorResponse: Decodable {
+    let error: String
 }
 
 struct OllamaLocalModel: Decodable {
@@ -264,13 +277,15 @@ class TranslatorService {
     }
 
     func cacheContextKey() -> String {
-        [
-            settings.provider.rawValue,
-            settings.effectiveSystemPrompt,
-            settings.effectiveOllamaModel,
-            settings.effectiveOpenAIModel,
-            settings.effectiveOpenAIBaseURL
-        ].joined(separator: "|")
+        let context = [settings.provider.rawValue, settings.effectiveSystemPrompt]
+        switch settings.provider {
+        case .ollama:
+            return (context + [settings.effectiveOllamaModel, String(settings.ollamaThinkingEnabled)])
+                .joined(separator: "|")
+        case .openAICompatible:
+            return (context + [settings.effectiveOpenAIModel, settings.effectiveOpenAIBaseURL])
+                .joined(separator: "|")
+        }
     }
 
     private func buildPrompt(for text: String) -> String {
@@ -322,17 +337,28 @@ class TranslatorService {
     private func requestTranslation(prompt: String, completion: @escaping (TranslationRequestResult) -> Void) {
         switch settings.provider {
         case .ollama:
-            requestOllamaTranslation(prompt: prompt, completion: completion)
+            requestOllamaTranslation(
+                model: settings.effectiveOllamaModel,
+                prompt: prompt,
+                think: settings.ollamaThinkingEnabled,
+                completion: completion
+            )
         case .openAICompatible:
             requestOpenAICompatibleTranslation(prompt: prompt, completion: completion)
         }
     }
 
-    private func requestOllamaTranslation(prompt: String, completion: @escaping (TranslationRequestResult) -> Void) {
+    private func requestOllamaTranslation(
+        model: String,
+        prompt: String,
+        think: Bool,
+        completion: @escaping (TranslationRequestResult) -> Void
+    ) {
         let request = OllamaRequest(
-            model: settings.effectiveOllamaModel,
+            model: model,
             prompt: prompt,
             stream: false,
+            think: think,
             options: OllamaOptions(temperature: 0.1)
         )
 
@@ -348,7 +374,7 @@ class TranslatorService {
             return
         }
 
-        URLSession.shared.dataTask(with: urlRequest) { data, _, error in
+        URLSession.shared.dataTask(with: urlRequest) { [self] data, response, error in
             if let error = error {
                 completion(.failure("Error: \(error.localizedDescription)"))
                 return
@@ -356,6 +382,17 @@ class TranslatorService {
 
             guard let data = data else {
                 completion(.failure("No data"))
+                return
+            }
+
+            if let httpResponse = response as? HTTPURLResponse, !(200..<300).contains(httpResponse.statusCode) {
+                let detail = (try? JSONDecoder().decode(OllamaErrorResponse.self, from: data))?.error
+                if think, httpResponse.statusCode == 400,
+                   detail?.hasSuffix(" does not support thinking") == true {
+                    requestOllamaTranslation(model: model, prompt: prompt, think: false, completion: completion)
+                    return
+                }
+                completion(.failure("Error: \(detail ?? "Ollama returned HTTP \(httpResponse.statusCode)")"))
                 return
             }
 
@@ -919,6 +956,8 @@ struct SettingsView: View {
 
                             if settings.provider == .ollama {
                                 ollamaConfiguration
+                                Divider()
+                                ollamaThinkingToggle
                             } else {
                                 openAIConfiguration
                             }
@@ -1080,6 +1119,21 @@ struct SettingsView: View {
                 color: .red
             )
         }
+    }
+
+    private var ollamaThinkingToggle: some View {
+        Toggle(isOn: $settings.ollamaThinkingEnabled) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Thinking")
+                    .font(.system(size: 13, weight: .medium))
+                Text("Lets supported models reason before translating. This can slow translations.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
     }
 
     private var openAIConfiguration: some View {

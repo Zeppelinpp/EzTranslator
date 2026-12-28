@@ -35,3 +35,5 @@
 ## Translate
 
 Hover over a word or select a passage. Hold **Right Option** to show its translation beside the pointer, and release to dismiss it.
+
+Ollama's **Thinking** switch is off by default to keep translations fast. You can turn it on under **Settings → Translation** for models that support it.
