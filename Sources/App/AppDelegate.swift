@@ -1,20 +1,18 @@
 import AppKit
-import Combine
 import SwiftUI
 
-class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    var statusItem: NSStatusItem!
-    let monitor = SelectionMonitor()
-    let appSettings = AppSettings.shared
-    let hoverTextService = HoverTextService()
-    let selectedTextService = SelectedTextService()
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private let monitor = SelectionMonitor()
+    private let appSettings = AppSettings.shared
+    private let hoverTextService = HoverTextService()
+    private let selectedTextService = SelectedTextService()
     private let permissions = PermissionStatus()
-    private var permissionRefreshTimer: Timer?
 
-    var settingsWindow: NSWindow?
-    var localMonitor: Any?
-    var globalFlagsMonitor: Any?
-    var settingsCacheObserver: AnyCancellable?
+    private var statusItem: NSStatusItem?
+    private var settingsWindow: NSWindow?
+    private var permissionRefreshTimer: Timer?
+    private var localMonitor: Any?
+    private var globalFlagsMonitor: Any?
 
     private lazy var floatingPanel = FloatingPanelController(monitor: monitor)
     private lazy var rightOption = RightOptionController(
@@ -29,7 +27,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         setupMenu()
         _ = floatingPanel
         setupStatusItem()
-        bindSettingsCacheInvalidation()
 
         NSApp.setActivationPolicy(.accessory)
 
@@ -54,16 +51,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    func bindSettingsCacheInvalidation() {
-        settingsCacheObserver = appSettings.objectWillChange
-            .debounce(for: .milliseconds(120), scheduler: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.monitor.clearCache(keepCurrentContent: true)
-            }
-    }
-
-    func setupStatusItem() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private func setupStatusItem() {
+        let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        self.statusItem = statusItem
 
         if let button = statusItem.button {
             button.image = loadStatusBarIcon()
@@ -96,7 +86,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusItem.menu = menu
     }
 
-    func loadStatusBarIcon() -> NSImage? {
+    private func loadStatusBarIcon() -> NSImage? {
         guard let url = Bundle.main.url(forResource: "StatusBarIconTemplate", withExtension: "png"),
               let image = NSImage(contentsOf: url) else {
             return NSImage(systemSymbolName: "globe", accessibilityDescription: "FloatTranslator")
@@ -106,7 +96,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return image
     }
 
-    func setupMenu() {
+    private func setupMenu() {
         let mainMenu = NSMenu()
         let appMenuItem = NSMenuItem()
         mainMenu.addItem(appMenuItem)
@@ -147,7 +137,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc
-    func openSettingsWindow() {
+    private func openSettingsWindow() {
         if settingsWindow == nil {
             let content = SettingsView(
                 settings: appSettings,

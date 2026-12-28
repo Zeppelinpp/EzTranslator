@@ -1,11 +1,11 @@
 import Combine
 import Foundation
 
-class SelectionMonitor: ObservableObject {
-    @Published var selectedText: String = ""
-    @Published var translatedText: String = ""
-    @Published var isTranslating: Bool = false
-    @Published var status: String = "Hold Option over a word to translate"
+final class SelectionMonitor: ObservableObject {
+    @Published private(set) var selectedText: String = ""
+    @Published private(set) var translatedText: String = ""
+    @Published private(set) var isTranslating: Bool = false
+    @Published private(set) var status: String = "Hold Option over a word to translate"
 
     private let idleStatus = "Hold Option over a word to translate"
     private let translator: TranslatorService
@@ -35,11 +35,7 @@ class SelectionMonitor: ObservableObject {
         showStatus(idleStatus)
     }
 
-    func clearCache() {
-        clearCache(keepCurrentContent: false)
-    }
-
-    func clearCache(keepCurrentContent: Bool) {
+    func clearCache(keepCurrentContent: Bool = false) {
         translator.clearCache()
         if !keepCurrentContent {
             showStatus(idleStatus)
