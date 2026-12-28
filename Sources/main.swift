@@ -34,6 +34,14 @@ class AppSettings: ObservableObject {
     static let defaultOpenAIModel = "gpt-4.1-mini"
     static let defaultOpenAIBaseURL = "https://api.openai.com/v1"
     static let defaultSystemPrompt = """
+    Preserve the exact meaning, including qualifications, uncertainty, and implied meaning. Do not add details or drop information.
+    Write as a native speaker would in the target language. Render idioms by their intended meaning; if there is no close equivalent, convey the meaning plainly. Match the source's tone, formality, and voice. Keep its imagery when it works naturally in the target language.
+    For a standalone word, give one concise common equivalent. Preserve names, numbers, units, code, and meaningful line breaks. Use target-language punctuation.
+
+    Return only the translation, without labels or notes.
+    """
+
+    private static let previousDefaultSystemPrompt = """
     You are a translation engine.
     If the source text is Chinese, translate it to English.
     Otherwise, translate it to Simplified Chinese.
@@ -45,6 +53,7 @@ class AppSettings: ObservableObject {
     private enum Keys {
         static let provider = "FloatTranslatorProvider"
         static let systemPrompt = "FloatTranslatorSystemPrompt"
+        static let targetLanguage = "FloatTranslatorTargetLanguage"
         static let ollamaModel = "FloatTranslatorOllamaModel"
         static let ollamaThinkingEnabled = "FloatTranslatorOllamaThinkingEnabled"
         static let openAIModel = "FloatTranslatorOpenAIModel"
@@ -60,7 +69,17 @@ class AppSettings: ObservableObject {
 
     @Published var systemPrompt: String {
         didSet {
-            save(systemPrompt, forKey: Keys.systemPrompt)
+            if systemPrompt == Self.defaultSystemPrompt {
+                UserDefaults.standard.removeObject(forKey: Keys.systemPrompt)
+            } else {
+                save(systemPrompt, forKey: Keys.systemPrompt)
+            }
+        }
+    }
+
+    @Published var targetLanguage: String {
+        didSet {
+            save(targetLanguage, forKey: Keys.targetLanguage)
         }
     }
 
@@ -98,7 +117,14 @@ class AppSettings: ObservableObject {
         let defaults = UserDefaults.standard
         let providerRaw = defaults.string(forKey: Keys.provider) ?? TranslationProvider.ollama.rawValue
         provider = TranslationProvider(rawValue: providerRaw) ?? .ollama
-        systemPrompt = defaults.string(forKey: Keys.systemPrompt) ?? Self.defaultSystemPrompt
+        let savedSystemPrompt = defaults.string(forKey: Keys.systemPrompt)
+        if savedSystemPrompt == Self.previousDefaultSystemPrompt {
+            defaults.removeObject(forKey: Keys.systemPrompt)
+            systemPrompt = Self.defaultSystemPrompt
+        } else {
+            systemPrompt = savedSystemPrompt ?? Self.defaultSystemPrompt
+        }
+        targetLanguage = defaults.string(forKey: Keys.targetLanguage) ?? ""
         ollamaModel = defaults.string(forKey: Keys.ollamaModel) ?? Self.defaultOllamaModel
         ollamaThinkingEnabled = defaults.bool(forKey: Keys.ollamaThinkingEnabled)
         openAIModel = defaults.string(forKey: Keys.openAIModel) ?? Self.defaultOpenAIModel
@@ -109,6 +135,21 @@ class AppSettings: ObservableObject {
     var effectiveSystemPrompt: String {
         let trimmed = systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? Self.defaultSystemPrompt : trimmed
+    }
+
+    var effectiveTranslationInstructions: String {
+        let prompt = effectiveSystemPrompt
+        let target = targetLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if prompt == Self.defaultSystemPrompt {
+            let direction = target.isEmpty
+                ? "Translate the text below. If it is mainly Chinese, translate into English; otherwise translate into Simplified Chinese (简体中文)."
+                : "Detect the source language and translate the text below into \(target)."
+            return "\(direction)\n\n\(prompt)"
+        }
+
+        guard !target.isEmpty else { return prompt }
+        return "\(prompt)\n\nDetect the source language and translate into \(target). This overrides any conflicting language instructions."
     }
 
     var effectiveOllamaModel: String {
@@ -273,11 +314,11 @@ class TranslatorService {
     private let openAICompletionsPath = "chat/completions"
 
     func translate(_ text: String, completion: @escaping (String) -> Void) {
-        translate(text, prompt: buildPrompt(for: text), isRetry: false, completion: completion)
+        translate(text, instructions: settings.effectiveTranslationInstructions, isRetry: false, completion: completion)
     }
 
     func cacheContextKey() -> String {
-        let context = [settings.provider.rawValue, settings.effectiveSystemPrompt]
+        let context = [settings.provider.rawValue, settings.effectiveTranslationInstructions]
         switch settings.provider {
         case .ollama:
             return (context + [settings.effectiveOllamaModel, String(settings.ollamaThinkingEnabled)])
@@ -288,30 +329,12 @@ class TranslatorService {
         }
     }
 
-    private func buildPrompt(for text: String) -> String {
-        """
-        \(settings.effectiveSystemPrompt)
+    private func translate(_ text: String, instructions: String, isRetry: Bool, completion: @escaping (String) -> Void) {
+        let retryInstructions = isRetry
+            ? "\n\nTranslate any source text that has an equivalent in the requested language. Leave names or identifiers unchanged when appropriate."
+            : ""
+        let prompt = "\(instructions)\(retryInstructions)\n\nText:\n\(text)"
 
-        Text:
-        \(text)
-        """
-    }
-
-    private func buildRetryPrompt(for text: String) -> String {
-        """
-        You are a translator.
-        Translate the input text into the opposite language:
-        - If the input is Chinese, translate it to English.
-        - Otherwise, translate it to Simplified Chinese.
-        Return only the translated text.
-        Do not repeat the source text unless the translation is exactly identical in meaning and wording.
-
-        Text:
-        \(text)
-        """
-    }
-
-    private func translate(_ text: String, prompt: String, isRetry: Bool, completion: @escaping (String) -> Void) {
         requestTranslation(prompt: prompt) { [weak self] result in
             guard let self else { return }
 
@@ -319,7 +342,7 @@ class TranslatorService {
             case .success(let translatedRaw):
                 let translated = translatedRaw.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !isRetry && self.looksLikeEcho(of: text, response: translated) {
-                    self.translate(text, prompt: self.buildRetryPrompt(for: text), isRetry: true, completion: completion)
+                    self.translate(text, instructions: instructions, isRetry: true, completion: completion)
                     return
                 }
 
@@ -909,6 +932,14 @@ final class PermissionStatus: ObservableObject {
 }
 
 struct SettingsView: View {
+    private static let targetLanguages = [
+        "Arabic", "Bengali", "Cantonese", "Chinese (Simplified)", "Chinese (Traditional)",
+        "Czech", "Danish", "Dutch", "English", "Filipino", "Finnish", "French", "German", "Greek",
+        "Hebrew", "Hindi", "Hungarian", "Indonesian", "Italian", "Japanese", "Korean", "Malay",
+        "Norwegian", "Persian", "Polish", "Portuguese", "Romanian", "Russian", "Spanish", "Swahili",
+        "Swedish", "Tamil", "Telugu", "Thai", "Turkish", "Ukrainian", "Urdu", "Vietnamese"
+    ]
+
     @ObservedObject var settings: AppSettings
     @ObservedObject var permissions: PermissionStatus
     let onClearCache: () -> Void
@@ -961,6 +992,9 @@ struct SettingsView: View {
                             } else {
                                 openAIConfiguration
                             }
+
+                            Divider()
+                            targetLanguageConfiguration
                         }
                     }
 
@@ -1158,6 +1192,38 @@ struct SettingsView: View {
         }
     }
 
+    private var targetLanguageConfiguration: some View {
+        let selection = settings.targetLanguage
+        let label = selection.isEmpty ? "Automatic" : selection
+
+        return VStack(alignment: .leading, spacing: 6) {
+            settingsRow("Target language") {
+                Menu {
+                    Picker("Target language", selection: $settings.targetLanguage) {
+                        Text("Automatic").tag("")
+                        if !selection.isEmpty && !Self.targetLanguages.contains(selection) {
+                            Text(selection).tag(selection)
+                        }
+                        ForEach(Self.targetLanguages, id: \.self) { language in
+                            Text(language).tag(language)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    dropdownLabel(label)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .accessibilityLabel("Target language")
+                .accessibilityValue(label)
+            }
+
+            Text("The model detects the source language automatically.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private func settingsRow<Content: View>(
         _ title: String,
         @ViewBuilder content: () -> Content
@@ -1165,7 +1231,7 @@ struct SettingsView: View {
         HStack(alignment: .center, spacing: 16) {
             Text(title)
                 .font(.system(size: 13, weight: .medium))
-                .frame(width: 82, alignment: .leading)
+                .frame(width: 110, alignment: .leading)
             Spacer(minLength: 12)
             content()
         }
