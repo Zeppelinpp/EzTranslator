@@ -206,6 +206,11 @@ private func rightOptionKeepsAnOCRRequestWithoutAccessibility() throws {
     pointer.x = 10
     session.timerFired(.polling)
     try expect(monitor.selectedText == "hello" && monitor.isTranslating, "Sampling the same OCR word should leave its request active")
+
+    monitor.clearCache(keepCurrentContent: true)
+    pointer.x = 20
+    session.timerFired(.polling)
+    try expect(monitor.selectedText == "hello" && monitor.isTranslating, "Clearing the cache should not strand an active hold on its current word")
 }
 
 private let start: [RightOptionProbe.Call] = [.effect(.schedule(.activation, interval: 0.05, tolerance: 0.1))]

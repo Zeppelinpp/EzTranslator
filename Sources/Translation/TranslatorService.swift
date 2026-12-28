@@ -71,6 +71,7 @@ final class TranslatorService {
     private struct Request {
         let source: String
         let settings: TranslationSettings
+        let cacheRevision: UUID
 
         var cacheKey: CacheKey {
             let provider: CacheKey.Provider
@@ -94,6 +95,7 @@ final class TranslatorService {
     private let settings: () -> TranslationSettings
     private let requestTranslation: ProviderRequest
     private var currentRequestID: UUID?
+    private var cacheRevision = UUID()
     private var cache: [CacheKey: String] = [:]
 
     init(
@@ -112,7 +114,7 @@ final class TranslatorService {
             return
         }
 
-        let request = Request(source: source, settings: settings())
+        let request = Request(source: source, settings: settings(), cacheRevision: cacheRevision)
         if let cached = cache[request.cacheKey] {
             onUpdate(.finished(source: source, result: .success(cached)))
             return
@@ -128,9 +130,9 @@ final class TranslatorService {
         currentRequestID = nil
     }
 
-    // Retire in-flight work so nothing started before the clear can refill the cache or update the display.
+    // Let the active request finish on screen without putting a pre-clear result back in the cache.
     func clearCache() {
-        retireCurrent()
+        cacheRevision = UUID()
         cache.removeAll()
     }
 
@@ -147,7 +149,7 @@ final class TranslatorService {
                         self.perform(request, id: id, isRetry: true, onUpdate: onUpdate)
                         return
                     }
-                    if !isEcho {
+                    if !isEcho && request.cacheRevision == self.cacheRevision {
                         self.cache[request.cacheKey] = translated
                     }
                 }

@@ -38,10 +38,7 @@ final class SelectionMonitor: ObservableObject {
     func clearCache(keepCurrentContent: Bool = false) {
         translator.clearCache()
         if !keepCurrentContent {
-            showStatus(idleStatus)
-        } else if isTranslating {
-            isTranslating = false
-            status = idleStatus
+            clearTransientContent()
         }
     }
 

@@ -121,7 +121,6 @@ private func testClearCacheKeepingCurrentContent() throws {
     let monitor = fixture.monitor
     monitor.translateText("source")
     try fixture.complete(0, with: .success("first translation"))
-    let idleStatus = monitor.status
 
     monitor.clearCache(keepCurrentContent: true)
     try expect(monitor.selectedText == "source" && monitor.translatedText == "first translation", "Clearing the cache should preserve completed content")
@@ -129,9 +128,9 @@ private func testClearCacheKeepingCurrentContent() throws {
     try expect(fixture.calls.count == 2 && monitor.isTranslating, "A clear should remove completed cache entries")
 
     monitor.clearCache(keepCurrentContent: true)
-    try expect(monitor.selectedText == "source" && monitor.translatedText.isEmpty && !monitor.isTranslating && monitor.status == idleStatus, "Clearing in flight should keep the source and stop progress immediately")
-    try fixture.complete(1, with: .success("stale translation"))
-    try expect(monitor.translatedText.isEmpty && !monitor.isTranslating, "An in-flight clear should retire the previous display update")
+    try expect(monitor.selectedText == "source" && monitor.translatedText.isEmpty && monitor.isTranslating, "Clearing cached results should keep the current translation running")
+    try fixture.complete(1, with: .success("visible translation"))
+    try expect(monitor.translatedText == "visible translation" && !monitor.isTranslating, "The active request should still finish on screen")
     monitor.translateText("source")
     try expect(fixture.calls.count == 3 && monitor.isTranslating, "Pre-clear work must not refill the cache")
     try fixture.complete(2, with: .success("fresh translation"))
