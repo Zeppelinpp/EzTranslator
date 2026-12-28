@@ -1,236 +1,160 @@
 import Foundation
 
-struct OllamaRequest: Codable {
-    let model: String
-    let prompt: String
-    let stream: Bool
-    let think: Bool
-    let options: OllamaOptions
-}
-
-struct OllamaOptions: Codable {
-    let temperature: Double
-}
-
-struct OllamaResponse: Codable {
-    let response: String
-}
-
-struct OllamaErrorResponse: Decodable {
-    let error: String
-}
-
-struct OpenAIChatMessage: Codable {
-    let role: String
-    let content: String
-}
-
-struct OpenAIChatRequest: Codable {
-    let model: String
-    let messages: [OpenAIChatMessage]
-    let temperature: Double
-}
-
-struct OpenAIChatChoice: Codable {
-    let message: OpenAIChatMessage
-}
-
-struct OpenAIChatResponse: Codable {
-    let choices: [OpenAIChatChoice]
-}
-
-class TranslatorService {
-    static let shared = TranslatorService()
-
-    private enum TranslationRequestResult {
-        case success(String)
-        case failure(String)
+struct TranslationSettings {
+    enum Provider {
+        case ollama(model: String, think: Bool)
+        case openAICompatible(model: String, baseURL: String, apiKey: String, credentialRevision: UUID)
     }
 
-    private let settings = AppSettings.shared
-    private let ollamaURL = URL(string: "http://localhost:11434/api/generate")!
-    private let openAICompletionsPath = "chat/completions"
+    let instructions: String
+    let provider: Provider
 
-    func translate(_ text: String, completion: @escaping (String) -> Void) {
-        translate(text, instructions: settings.effectiveTranslationInstructions, isRetry: false, completion: completion)
-    }
-
-    func cacheContextKey() -> String {
-        let context = [settings.provider.rawValue, settings.effectiveTranslationInstructions]
+    static func current() -> Self {
+        let settings = AppSettings.shared
+        let provider: Provider
         switch settings.provider {
         case .ollama:
-            return (context + [settings.effectiveOllamaModel, String(settings.ollamaThinkingEnabled)])
-                .joined(separator: "|")
+            provider = .ollama(model: settings.effectiveOllamaModel, think: settings.ollamaThinkingEnabled)
         case .openAICompatible:
-            return (context + [settings.effectiveOpenAIModel, settings.effectiveOpenAIBaseURL])
-                .joined(separator: "|")
-        }
-    }
-
-    private func translate(_ text: String, instructions: String, isRetry: Bool, completion: @escaping (String) -> Void) {
-        let retryInstructions = isRetry
-            ? "\n\nTranslate any source text that has an equivalent in the requested language. Leave names or identifiers unchanged when appropriate."
-            : ""
-        let prompt = "\(instructions)\(retryInstructions)\n\nText:\n\(text)"
-
-        requestTranslation(prompt: prompt) { [weak self] result in
-            guard let self else { return }
-
-            switch result {
-            case .success(let translatedRaw):
-                let translated = translatedRaw.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !isRetry && self.looksLikeEcho(of: text, response: translated) {
-                    self.translate(text, instructions: instructions, isRetry: true, completion: completion)
-                    return
-                }
-
-                DispatchQueue.main.async {
-                    completion(translated)
-                }
-            case .failure(let error):
-                DispatchQueue.main.async {
-                    completion(error)
-                }
-            }
-        }
-    }
-
-    private func requestTranslation(prompt: String, completion: @escaping (TranslationRequestResult) -> Void) {
-        switch settings.provider {
-        case .ollama:
-            requestOllamaTranslation(
-                model: settings.effectiveOllamaModel,
-                prompt: prompt,
-                think: settings.ollamaThinkingEnabled,
-                completion: completion
+            provider = .openAICompatible(
+                model: settings.effectiveOpenAIModel,
+                baseURL: settings.effectiveOpenAIBaseURL,
+                apiKey: settings.effectiveOpenAIAPIKey,
+                credentialRevision: settings.openAICredentialRevision
             )
-        case .openAICompatible:
-            requestOpenAICompatibleTranslation(prompt: prompt, completion: completion)
+        }
+        return Self(instructions: settings.effectiveTranslationInstructions, provider: provider)
+    }
+}
+
+enum TranslationFailure: Error {
+    case encoding
+    case transport(String)
+    case noData
+    case ollamaHTTP(status: Int, detail: String?)
+    case parsing
+
+    var displayText: String {
+        switch self {
+        case .encoding: return "Encode error"
+        case .transport(let detail): return "Error: \(detail)"
+        case .noData: return "No data"
+        case .ollamaHTTP(let status, let detail): return "Error: \(detail ?? "Ollama returned HTTP \(status)")"
+        case .parsing: return "Parse error"
+        }
+    }
+}
+
+typealias TranslationResult = Result<String, TranslationFailure>
+
+// The caller starts and retires requests on the main thread; provider callbacks may arrive on any queue.
+final class TranslatorService {
+    enum Update {
+        case idle
+        case translating(source: String)
+        case finished(source: String, result: TranslationResult)
+    }
+
+    typealias ProviderRequest = (TranslationSettings.Provider, String, @escaping (TranslationResult) -> Void) -> Void
+
+    private struct CacheKey: Hashable {
+        enum Provider: Hashable {
+            case ollama(model: String, think: Bool)
+            case openAICompatible(model: String, baseURL: String, credentialRevision: UUID)
+        }
+
+        let source: String
+        let instructions: String
+        let provider: Provider
+    }
+
+    private struct Request {
+        let source: String
+        let settings: TranslationSettings
+
+        var cacheKey: CacheKey {
+            let provider: CacheKey.Provider
+            switch settings.provider {
+            case .ollama(let model, let think):
+                provider = .ollama(model: model, think: think)
+            case .openAICompatible(let model, let baseURL, _, let credentialRevision):
+                provider = .openAICompatible(model: model, baseURL: baseURL, credentialRevision: credentialRevision)
+            }
+            return CacheKey(source: source, instructions: settings.instructions, provider: provider)
+        }
+
+        func prompt(isRetry: Bool) -> String {
+            let retryInstructions = isRetry
+                ? "\n\nTranslate any source text that has an equivalent in the requested language. Leave names or identifiers unchanged when appropriate."
+                : ""
+            return "\(settings.instructions)\(retryInstructions)\n\nText:\n\(source)"
         }
     }
 
-    private func requestOllamaTranslation(
-        model: String,
-        prompt: String,
-        think: Bool,
-        completion: @escaping (TranslationRequestResult) -> Void
+    private let settings: () -> TranslationSettings
+    private let requestTranslation: ProviderRequest
+    private var currentRequestID: UUID?
+    private var cache: [CacheKey: String] = [:]
+
+    init(
+        settings: @escaping () -> TranslationSettings = TranslationSettings.current,
+        request: @escaping ProviderRequest = TranslationProviders().request
     ) {
-        let request = OllamaRequest(
-            model: model,
-            prompt: prompt,
-            stream: false,
-            think: think,
-            options: OllamaOptions(temperature: 0.1)
-        )
+        self.settings = settings
+        self.requestTranslation = request
+    }
 
-        var urlRequest = URLRequest(url: ollamaURL)
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        urlRequest.timeoutInterval = 60
-
-        do {
-            urlRequest.httpBody = try JSONEncoder().encode(request)
-        } catch {
-            completion(.failure("Encode error"))
+    func translate(_ text: String, onUpdate: @escaping (Update) -> Void) {
+        retireCurrent()
+        let source = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty else {
+            onUpdate(.idle)
             return
         }
 
-        URLSession.shared.dataTask(with: urlRequest) { [self] data, response, error in
-            if let error = error {
-                completion(.failure("Error: \(error.localizedDescription)"))
-                return
-            }
-
-            guard let data = data else {
-                completion(.failure("No data"))
-                return
-            }
-
-            if let httpResponse = response as? HTTPURLResponse, !(200..<300).contains(httpResponse.statusCode) {
-                let detail = (try? JSONDecoder().decode(OllamaErrorResponse.self, from: data))?.error
-                if think, httpResponse.statusCode == 400,
-                   detail?.hasSuffix(" does not support thinking") == true {
-                    requestOllamaTranslation(model: model, prompt: prompt, think: false, completion: completion)
-                    return
-                }
-                completion(.failure("Error: \(detail ?? "Ollama returned HTTP \(httpResponse.statusCode)")"))
-                return
-            }
-
-            do {
-                let response = try JSONDecoder().decode(OllamaResponse.self, from: data)
-                completion(.success(response.response))
-            } catch {
-                completion(.failure("Parse error"))
-            }
-        }.resume()
-    }
-
-    private func requestOpenAICompatibleTranslation(prompt: String, completion: @escaping (TranslationRequestResult) -> Void) {
-        let endpoint = openAIEndpointURL(from: settings.effectiveOpenAIBaseURL)
-        let requestBody = OpenAIChatRequest(
-            model: settings.effectiveOpenAIModel,
-            messages: [OpenAIChatMessage(role: "user", content: prompt)],
-            temperature: 0.1
-        )
-
-        var urlRequest = URLRequest(url: endpoint)
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        urlRequest.timeoutInterval = 60
-
-        let apiKey = settings.effectiveOpenAIAPIKey
-        if !apiKey.isEmpty {
-            urlRequest.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        }
-
-        do {
-            urlRequest.httpBody = try JSONEncoder().encode(requestBody)
-        } catch {
-            completion(.failure("Encode error"))
+        let request = Request(source: source, settings: settings())
+        if let cached = cache[request.cacheKey] {
+            onUpdate(.finished(source: source, result: .success(cached)))
             return
         }
 
-        URLSession.shared.dataTask(with: urlRequest) { data, _, error in
-            if let error = error {
-                completion(.failure("Error: \(error.localizedDescription)"))
-                return
-            }
-
-            guard let data = data else {
-                completion(.failure("No data"))
-                return
-            }
-
-            do {
-                let response = try JSONDecoder().decode(OpenAIChatResponse.self, from: data)
-                guard let content = response.choices.first?.message.content,
-                      !content.isEmpty else {
-                    completion(.failure("Parse error"))
-                    return
-                }
-                completion(.success(content))
-            } catch {
-                completion(.failure("Parse error"))
-            }
-        }.resume()
+        let id = UUID()
+        currentRequestID = id
+        onUpdate(.translating(source: source))
+        perform(request, id: id, isRetry: false, onUpdate: onUpdate)
     }
 
-    private func openAIEndpointURL(from baseURLString: String) -> URL {
-        let fallback = URL(string: "\(AppSettings.defaultOpenAIBaseURL)/\(openAICompletionsPath)")!
-        let trimmed = baseURLString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let baseURL = URL(string: trimmed), !trimmed.isEmpty else {
-            return fallback
-        }
+    func retireCurrent() {
+        currentRequestID = nil
+    }
 
-        let path = baseURL.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        if path.hasSuffix(openAICompletionsPath) {
-            return baseURL
-        }
+    // Retire in-flight work so nothing started before the clear can refill the cache or update the display.
+    func clearCache() {
+        retireCurrent()
+        cache.removeAll()
+    }
 
-        return baseURL
-            .appendingPathComponent("chat")
-            .appendingPathComponent("completions")
+    private func perform(_ request: Request, id: UUID, isRetry: Bool, onUpdate: @escaping (Update) -> Void) {
+        guard currentRequestID == id else { return }
+        requestTranslation(request.settings.provider, request.prompt(isRetry: isRetry)) { [weak self] result in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.currentRequestID == id else { return }
+
+                let outcome = result.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                if case .success(let translated) = outcome {
+                    let isEcho = self.looksLikeEcho(of: request.source, response: translated)
+                    if isEcho && !isRetry {
+                        self.perform(request, id: id, isRetry: true, onUpdate: onUpdate)
+                        return
+                    }
+                    if !isEcho {
+                        self.cache[request.cacheKey] = translated
+                    }
+                }
+                self.retireCurrent()
+                onUpdate(.finished(source: request.source, result: outcome))
+            }
+        }
     }
 
     private func looksLikeEcho(of source: String, response: String) -> Bool {

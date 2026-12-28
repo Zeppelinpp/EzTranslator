@@ -8,8 +8,11 @@ class SelectionMonitor: ObservableObject {
     @Published var status: String = "Hold Option over a word to translate"
 
     private let idleStatus = "Hold Option over a word to translate"
-    private var requestID: Int = 0
-    private var translationCache: [String: String] = [:]
+    private let translator: TranslatorService
+
+    init(translator: TranslatorService = TranslatorService()) {
+        self.translator = translator
+    }
 
     func showIdleStatus() {
         if selectedText.isEmpty && translatedText.isEmpty && !isTranslating {
@@ -18,25 +21,18 @@ class SelectionMonitor: ObservableObject {
     }
 
     func showPermissionStatus() {
-        selectedText = ""
-        translatedText = ""
-        isTranslating = false
-        status = "Enable Screen Recording permission for FloatTranslator"
+        translator.retireCurrent()
+        showStatus("Enable Screen Recording permission for FloatTranslator")
     }
 
     func showSelectionPermissionStatus() {
-        selectedText = ""
-        translatedText = ""
-        isTranslating = false
-        status = "Enable Accessibility permission for selected-text translation"
+        translator.retireCurrent()
+        showStatus("Enable Accessibility permission for selected-text translation")
     }
 
     func clearTransientContent() {
-        requestID += 1
-        selectedText = ""
-        translatedText = ""
-        isTranslating = false
-        status = idleStatus
+        translator.retireCurrent()
+        showStatus(idleStatus)
     }
 
     func clearCache() {
@@ -44,51 +40,45 @@ class SelectionMonitor: ObservableObject {
     }
 
     func clearCache(keepCurrentContent: Bool) {
-        translationCache.removeAll()
+        translator.clearCache()
         if !keepCurrentContent {
-            clearTransientContent()
+            showStatus(idleStatus)
+        } else if isTranslating {
+            isTranslating = false
+            status = idleStatus
         }
     }
 
     func translateText(_ text: String) {
-        let candidate = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !candidate.isEmpty else {
-            clearTransientContent()
-            return
+        translator.translate(text) { [weak self] update in
+            self?.showTranslation(update)
         }
+    }
 
-        selectedText = candidate
+    private func showStatus(_ message: String) {
+        selectedText = ""
+        translatedText = ""
+        isTranslating = false
+        status = message
+    }
 
-        let cacheKey = "\(TranslatorService.shared.cacheContextKey())::\(candidate)"
-
-        if let cached = translationCache[cacheKey] {
-            translatedText = cached
+    private func showTranslation(_ update: TranslatorService.Update) {
+        switch update {
+        case .idle:
+            showStatus(idleStatus)
+        case .translating(let source):
+            selectedText = source
+            translatedText = ""
+            isTranslating = true
+            status = "Translating..."
+        case .finished(let source, let result):
+            selectedText = source
+            switch result {
+            case .success(let text): translatedText = text
+            case .failure(let failure): translatedText = failure.displayText
+            }
             isTranslating = false
             status = idleStatus
-            return
-        }
-
-        requestID += 1
-        let currentRequestID = requestID
-
-        translatedText = ""
-        isTranslating = true
-        status = "Translating..."
-
-        TranslatorService.shared.translate(candidate) { [weak self] result in
-            guard let self, self.requestID == currentRequestID else { return }
-
-            self.translatedText = result
-            self.isTranslating = false
-            self.status = self.idleStatus
-
-            if !result.hasPrefix("Error:") &&
-                result != "Parse error" &&
-                result != "No data" &&
-                result != "Encode error" &&
-                result != candidate {
-                self.translationCache[cacheKey] = result
-            }
         }
     }
 }
