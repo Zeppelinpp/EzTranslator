@@ -1,93 +1,38 @@
-<svg width="1440" height="620" viewBox="0 0 1440 620" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
-  <title id="title">EzTranslator hero banner</title>
-  <desc id="desc">A clean product banner for EzTranslator showing a compact floating translation popup and a flow-first interface.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="480" viewBox="0 0 1160 480" role="img" aria-labelledby="title desc">
+  <title id="title">EzTranslator hover demo</title>
+  <desc id="desc">In a passage about a quiet morning, the pointer rests over stillness. Holding Right Option opens a small window translating the word to 宁静.</desc>
   <defs>
-    <linearGradient id="pageBg" x1="118" y1="84" x2="1168" y2="688" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#EFF7FF"/>
-      <stop offset="0.5" stop-color="#F8FCFF"/>
-      <stop offset="1" stop-color="#EEFFF7"/>
-    </linearGradient>
-    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#2563EB"/>
-      <stop offset="0.5" stop-color="#06B6D4"/>
-      <stop offset="1" stop-color="#10B981"/>
-    </linearGradient>
-    <linearGradient id="softCard" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#F7FBFF"/>
-    </linearGradient>
-    <radialGradient id="glowA" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(250 210) rotate(31) scale(320 260)">
-      <stop stop-color="#93C5FD" stop-opacity="0.48"/>
-      <stop offset="1" stop-color="#93C5FD" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="glowB" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1044 568) rotate(149) scale(356 286)">
-      <stop stop-color="#6EE7B7" stop-opacity="0.44"/>
-      <stop offset="1" stop-color="#6EE7B7" stop-opacity="0"/>
-    </radialGradient>
-    <filter id="panelShadow" x="28" y="34" width="1416" height="564" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-      <feDropShadow dx="0" dy="24" stdDeviation="22" flood-color="#0F172A" flood-opacity="0.14"/>
-    </filter>
-    <filter id="popupShadow" x="936" y="214" width="320" height="214" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#0F172A" flood-opacity="0.18"/>
+    <filter id="popup-shadow" x="-20%" y="-30%" width="140%" height="180%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#171813" flood-opacity=".26"/>
     </filter>
   </defs>
 
-  <rect width="1440" height="620" rx="40" fill="url(#pageBg)"/>
-  <rect width="1440" height="620" rx="40" fill="url(#glowA)"/>
-  <rect width="1440" height="620" rx="40" fill="url(#glowB)"/>
+  <rect width="1160" height="480" rx="34" fill="#272822"/>
+  <rect x="42" y="39" width="1076" height="402" rx="14" fill="#F8F8F2"/>
+  <path d="M102 133H1058" stroke="#D9DAD0"/>
+  <text x="102" y="106" fill="#626458" font-family="-apple-system, Helvetica Neue, sans-serif" font-size="24" font-weight="500">A slow morning</text>
 
-  <g filter="url(#panelShadow)">
-    <rect x="52" y="56" width="1368" height="508" rx="34" fill="#FFFFFF" fill-opacity="0.95"/>
-    <rect x="52.75" y="56.75" width="1366.5" height="506.5" rx="33.25" stroke="#D9E8F8" stroke-width="1.5"/>
+  <rect x="228" y="178" width="184" height="55" rx="6" fill="#C6ED7C"/>
+  <g fill="#272822" font-family="Georgia, serif" font-size="46">
+    <text x="102" y="220">In the</text>
+    <text x="239" y="220">stillness</text>
+    <text x="426" y="220">before dawn,</text>
+    <text x="102" y="281">the city stirred.</text>
   </g>
 
-  <rect x="94" y="96" width="72" height="72" rx="22" fill="url(#brand)"/>
-  <rect x="108" y="110" width="38" height="26" rx="10" fill="#FFFFFF" fill-opacity="0.98"/>
-  <path d="M123 136L117 147L129 138" fill="#FFFFFF" fill-opacity="0.98"/>
-  <path d="M117 120H136" stroke="#0F172A" stroke-width="3.8" stroke-linecap="round" stroke-opacity="0.85"/>
-  <path d="M117 129H130" stroke="#0F172A" stroke-width="3.8" stroke-linecap="round" stroke-opacity="0.54"/>
-  <rect x="135" y="131" width="19" height="16" rx="6" fill="#0F172A" fill-opacity="0.94"/>
-  <path d="M141.5 135L139 143" stroke="#F8FAFC" stroke-width="1.8" stroke-linecap="round"/>
-  <path d="M148 135L150.5 143" stroke="#F8FAFC" stroke-width="1.8" stroke-linecap="round"/>
-  <path d="M139.5 140.5H150.5" stroke="#F8FAFC" stroke-width="1.8" stroke-linecap="round"/>
-  <path d="M145 133V145" stroke="#34D399" stroke-width="1.9" stroke-linecap="round"/>
+  <g font-family="-apple-system, Helvetica Neue, sans-serif">
+    <rect x="102" y="339" width="66" height="54" rx="9" fill="#272822"/>
+    <path d="M119 357H127L135 373H151M143 357H151" fill="none" stroke="#F8F8F2" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="183" y="375" fill="#55574C" font-size="22">Hold Right Option</text>
 
-  <text x="186" y="144" font-size="42" font-weight="800" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" letter-spacing="-1.2" fill="#0F172A">EzTranslator</text>
-
-  <text x="94" y="224" font-size="44" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" letter-spacing="-1.5" fill="#0F172A">Translate without leaving your flow.</text>
-  <text x="94" y="278" font-size="20" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#475569">Hold Right Option to see a compact translation popup exactly where you are working.</text>
-
-  <rect x="94" y="314" width="152" height="40" rx="20" fill="#0F172A"/>
-  <text x="170" y="339" text-anchor="middle" font-size="15" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#F8FAFC">Flow-first</text>
-  <rect x="258" y="314" width="176" height="40" rx="20" fill="#DBEAFE"/>
-  <text x="346" y="339" text-anchor="middle" font-size="15" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#1D4ED8">Hover word translation</text>
-  <rect x="446" y="314" width="144" height="40" rx="20" fill="#DCFCE7"/>
-  <text x="518" y="339" text-anchor="middle" font-size="15" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#047857">Local or BYOK</text>
-
-  <rect x="94" y="404" width="612" height="122" rx="28" fill="#F8FBFF"/>
-  <rect x="94.75" y="404.75" width="610.5" height="120.5" rx="27.25" stroke="#D9E8F8" stroke-width="1.5"/>
-  <text x="126" y="447" font-size="20" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#0F172A">Why it feels fast</text>
-  <text x="126" y="478" font-size="16" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#334155">Compact popup near cursor · No selection needed</text>
-  <text x="126" y="500" font-size="16" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#334155">for single words · Selected text with same shortcut</text>
-
-  <rect x="980" y="120" width="362" height="292" rx="30" fill="#F8FBFF"/>
-  <rect x="980.75" y="120.75" width="360.5" height="290.5" rx="29.25" stroke="#D9E8F8" stroke-width="1.5"/>
-  <text x="1012" y="166" font-size="17" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#0F172A">Source text</text>
-  <text x="1204" y="166" font-size="15" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#475569">hover a word</text>
-  <rect x="1012" y="192" width="220" height="16" rx="8" fill="#CBD5E1"/>
-  <rect x="1012" y="220" width="186" height="16" rx="8" fill="#CBD5E1"/>
-  <rect x="1012" y="248" width="248" height="16" rx="8" fill="#CBD5E1"/>
-  <rect x="1012" y="276" width="164" height="16" rx="8" fill="#93C5FD"/>
-  <rect x="1012" y="324" width="122" height="16" rx="8" fill="#E2E8F0"/>
-  <rect x="1012" y="352" width="194" height="16" rx="8" fill="#E2E8F0"/>
-
-  <g filter="url(#popupShadow)">
-    <rect x="936" y="214" width="320" height="214" rx="28" fill="url(#softCard)"/>
-    <rect x="936.75" y="214.75" width="318.5" height="212.5" rx="27.25" stroke="#D9E8F8" stroke-width="1.5"/>
+    <rect x="459" y="246" width="352" height="166" rx="17" fill="#2D2F28" filter="url(#popup-shadow)"/>
+    <rect x="459.5" y="246.5" width="351" height="165" rx="16.5" fill="none" stroke="#585A4F"/>
+    <text x="482" y="280" fill="#B9BBAD" font-size="18" font-weight="500">Original</text>
+    <text x="482" y="309" fill="#E9EAE1" font-size="24">stillness</text>
+    <path d="M482 324H788" stroke="#53564B"/>
+    <text x="482" y="351" fill="#B9BBAD" font-size="18" font-weight="500">Translation</text>
+    <text x="482" y="387" fill="#F8F8F2" font-size="29" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">宁静</text>
   </g>
-  <text x="968" y="268" font-size="14" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#64748B">Original</text>
-  <text x="968" y="305" font-size="28" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#0F172A">cursor</text>
-  <rect x="968" y="326" width="256" height="1" fill="#E2E8F0"/>
-  <text x="968" y="362" font-size="14" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#64748B">Translation</text>
-  <text x="968" y="400" font-size="28" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" fill="#0F172A">光标</text>
+
+  <path d="M386 218L389 263L400 252L410 269L418 264L408 247L424 245Z" fill="#272822" stroke="#F8F8F2" stroke-width="2" stroke-linejoin="round"/>
 </svg>

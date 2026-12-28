@@ -1,93 +1,37 @@
 <p align="center">
-  <img src="docs/branding/eztranslator-logo.svg" alt="EzTranslator" width="480">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/branding/eztranslator-logo-light.svg">
+    <img src="docs/branding/eztranslator-logo.svg" alt="" width="120">
+  </picture>
 </p>
+
+<h1 align="center">EzTranslator</h1>
+
+<p align="center">Hold <kbd>Right Option</kbd> to translate text where you're reading.</p>
 
 <p align="center">
-  Minimal floating translator for macOS
+  <img src="docs/branding/eztranslator-hero.svg" alt="A translation for the word stillness appears beside the pointer while Right Option is held." width="880">
 </p>
 
-<p align="center">
-  Hold <code>Right Option</code> to translate a word instantly without switching apps, selecting text first, or breaking your flow.
-</p>
+## Install
 
-<p align="center">
-  <img src="docs/branding/eztranslator-hero.svg" alt="EzTranslator product hero" width="100%">
-</p>
+**Requires macOS 15.2 or later.** EzTranslator runs as **FloatTranslator** in the menu bar and in System Settings.
 
-<p align="center">
-  Compact UI · Hover word translation · Selection translation · Ollama · OpenAI-compatible BYOK
-</p>
+1. Install the Xcode Command Line Tools once, if you don't already have them: `xcode-select --install`.
+2. Build and open the app. Quit any running copy before updating.
 
-`EzTranslator` is a lightweight menu bar translator for looking up words and translating selected text on macOS.
+   ```sh
+   git clone https://github.com/Zeppelinpp/EzTranslator.git
+   cd EzTranslator
+   FLOAT_TRANSLATOR_SIGNING_IDENTITY=- ./build.sh
+   open /Applications/FloatTranslator.app
+   ```
 
-EzTranslator is designed around a very small interaction surface: hold `Right Option`, see a compact floating translation near your cursor, then continue what you were doing. No app switching, no heavy panel, no extra workflow.
+3. Open **Settings** from the menu bar icon. In **Permissions**, enable **Accessibility** for the global shortcut and selected text, and **Screen Recording** for hover translation. Add FloatTranslator from Applications if it isn't listed. Reopen the app if macOS asks.
+4. Start [Ollama](https://ollama.com/download/mac) and run `ollama pull qwen2.5:0.5b`, or choose **OpenAI-Compatible** in Settings and enter your API endpoint, key, and model.
 
-It supports both local models through `Ollama` and bring-your-own-key setups through any OpenAI-compatible API provider.
+[Latest source release](https://github.com/Zeppelinpp/EzTranslator/releases/latest) · [Keep permissions across updates](docs/installation.md)
 
-## Features
+## Translate
 
-- Lightweight menu bar app with fast startup and minimal friction.
-- Compact floating UI for glance-level reading.
-- Hold `Right Option` to translate a single word under the cursor.
-- Translate selected text with the same flow.
-- Dynamic popup sizing and adaptive positioning near screen edges.
-- Native macOS `Settings` window for provider and prompt configuration.
-- Support local `Ollama` models.
-- Support OpenAI-compatible providers with configurable `base URL`, `model`, and `API key`.
-
-## Translation Providers
-
-EzTranslator supports two providers from Settings:
-
-- `Ollama` (local model, configurable model name, e.g. `qwen2.5:0.5b`)
-- `OpenAI-Compatible` (configurable `model`, `base URL`, `API key`)
-
-## Why EzTranslator
-
-- **Flow-first**: the main interaction is hold-to-translate, so translation does not take over your screen.
-- **Minimal UI**: the popup is intentionally compact instead of trying to become a full translation workspace.
-- **Good fit for quick word lookup**: especially useful when you only need an instant translation for one word or a short phrase.
-- **Local-first optionality**: works well with local models, but does not lock you into them.
-
-## Installation
-
-### Build from source
-
-```bash
-bash build.sh
-```
-
-The app will be installed to `/Applications/FloatTranslator.app`.
-
-## Usage
-
-Mode | How it works
---- | ---
-Hover word translation | Move the cursor over a word and hold `Right Option`
-Selection translation | Select text first, then hold `Right Option`
-Provider configuration | Open `Settings...` from the menu bar icon
-
-## Settings
-
-In `Settings...`, you can configure:
-
-- Translation provider
-- Ollama model
-- OpenAI-compatible base URL
-- OpenAI-compatible model
-- OpenAI-compatible API key
-- System prompt
-
-## Permissions
-
-- Screen Recording permission is required for hover OCR translation.
-- Accessibility permission is required for selected-text translation.
-
-## Screenshot Tips
-
-For marketing screenshots, use macOS delayed screenshot:
-
-1. Press `Shift + Command + 5`.
-2. Set timer to `5s` or `10s`.
-3. Start capture, then hold `Right Option` to show the popup.
-4. The screenshot is taken automatically while the popup is visible.
+Hover over a word or select a passage. Hold **Right Option** to show its translation beside the pointer, and release to dismiss it.

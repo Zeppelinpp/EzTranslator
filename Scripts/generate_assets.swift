@@ -1,126 +1,62 @@
 #!/usr/bin/env swift
 
 import AppKit
+import ImageIO
+import UniformTypeIdentifiers
 
-let outputDirectory = CommandLine.arguments.dropFirst().first ?? "GeneratedAssets"
-let fileManager = FileManager.default
-try fileManager.createDirectory(atPath: outputDirectory, withIntermediateDirectories: true)
+let projectDirectory = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .deletingLastPathComponent()
+let brandingDirectory = projectDirectory.appendingPathComponent("docs/branding")
+let outputDirectory = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "GeneratedAssets")
+try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 
-let appIconPath = (outputDirectory as NSString).appendingPathComponent("AppIcon-1024.png")
-let statusBarIconPath = (outputDirectory as NSString).appendingPathComponent("StatusBarIconTemplate.png")
+struct AssetRenderError: LocalizedError {
+    let file: URL
 
-func savePNG(image: NSImage, to path: String) throws {
-    guard let tiff = image.tiffRepresentation,
-          let bitmap = NSBitmapImageRep(data: tiff),
-          let png = bitmap.representation(using: .png, properties: [:]) else {
-        throw NSError(domain: "FloatTranslatorAssets", code: 1)
+    var errorDescription: String? {
+        "Could not render \(file.path)"
+    }
+}
+
+func renderPNG(named name: String, to filename: String, scale: Int = 1) throws {
+    let source = brandingDirectory.appendingPathComponent(name)
+    let destination = outputDirectory.appendingPathComponent(filename)
+    guard let image = NSImage(contentsOf: source) else {
+        throw AssetRenderError(file: source)
     }
 
-    try png.write(to: URL(fileURLWithPath: path))
+    let width = Int(image.size.width) * scale
+    let height = Int(image.size.height) * scale
+    guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+          let context = CGContext(
+              data: nil,
+              width: width,
+              height: height,
+              bitsPerComponent: 8,
+              bytesPerRow: 0,
+              space: colorSpace,
+              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+          ) else {
+        throw AssetRenderError(file: source)
+    }
+
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+    image.draw(in: NSRect(x: 0, y: 0, width: width, height: height))
+    NSGraphicsContext.restoreGraphicsState()
+
+    guard let rendered = context.makeImage(),
+          let png = CGImageDestinationCreateWithURL(destination as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+        throw AssetRenderError(file: destination)
+    }
+    CGImageDestinationAddImage(png, rendered, nil)
+    guard CGImageDestinationFinalize(png) else {
+        throw AssetRenderError(file: destination)
+    }
 }
 
-func paragraphStyle(alignment: NSTextAlignment) -> NSParagraphStyle {
-    let style = NSMutableParagraphStyle()
-    style.alignment = alignment
-    return style
-}
-
-func drawAppIcon(size: CGFloat) -> NSImage {
-    let image = NSImage(size: NSSize(width: size, height: size))
-    image.lockFocus()
-
-    let rect = NSRect(x: 0, y: 0, width: size, height: size)
-    let radius = size * 0.23
-    let background = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
-
-    NSGraphicsContext.current?.imageInterpolation = .high
-
-    let gradient = NSGradient(colors: [
-        NSColor(calibratedRed: 0.06, green: 0.71, blue: 0.76, alpha: 1),
-        NSColor(calibratedRed: 0.08, green: 0.36, blue: 0.92, alpha: 1)
-    ])!
-    gradient.draw(in: background, angle: -45)
-
-    NSColor.white.withAlphaComponent(0.12).setStroke()
-    background.lineWidth = size * 0.016
-    background.stroke()
-
-    let panelRect = rect.insetBy(dx: size * 0.14, dy: size * 0.16)
-    let panel = NSBezierPath(roundedRect: panelRect, xRadius: size * 0.14, yRadius: size * 0.14)
-    NSColor.white.withAlphaComponent(0.18).setFill()
-    panel.fill()
-
-    let divider = NSBezierPath()
-    divider.move(to: NSPoint(x: panelRect.minX + panelRect.width * 0.42, y: panelRect.minY + panelRect.height * 0.18))
-    divider.curve(
-        to: NSPoint(x: panelRect.minX + panelRect.width * 0.58, y: panelRect.maxY - panelRect.height * 0.18),
-        controlPoint1: NSPoint(x: panelRect.minX + panelRect.width * 0.48, y: panelRect.minY + panelRect.height * 0.42),
-        controlPoint2: NSPoint(x: panelRect.minX + panelRect.width * 0.52, y: panelRect.minY + panelRect.height * 0.58)
-    )
-    NSColor.white.withAlphaComponent(0.9).setStroke()
-    divider.lineWidth = size * 0.03
-    divider.lineCapStyle = .round
-    divider.stroke()
-
-    let dark = NSColor(calibratedRed: 0.06, green: 0.15, blue: 0.24, alpha: 1)
-    let leftAttributes: [NSAttributedString.Key: Any] = [
-        .font: NSFont.systemFont(ofSize: size * 0.33, weight: .black),
-        .foregroundColor: dark,
-        .paragraphStyle: paragraphStyle(alignment: .center)
-    ]
-    let rightAttributes: [NSAttributedString.Key: Any] = [
-        .font: NSFont.systemFont(ofSize: size * 0.29, weight: .black),
-        .foregroundColor: dark,
-        .paragraphStyle: paragraphStyle(alignment: .center)
-    ]
-
-    let leftRect = NSRect(x: panelRect.minX + panelRect.width * 0.06, y: panelRect.minY + panelRect.height * 0.26, width: panelRect.width * 0.32, height: panelRect.height * 0.42)
-    let rightRect = NSRect(x: panelRect.minX + panelRect.width * 0.61, y: panelRect.minY + panelRect.height * 0.24, width: panelRect.width * 0.26, height: panelRect.height * 0.42)
-    ("A" as NSString).draw(in: leftRect, withAttributes: leftAttributes)
-    ("文" as NSString).draw(in: rightRect, withAttributes: rightAttributes)
-
-    let sparkle = NSBezierPath(ovalIn: NSRect(x: panelRect.maxX - size * 0.16, y: panelRect.maxY - size * 0.2, width: size * 0.07, height: size * 0.07))
-    NSColor.white.withAlphaComponent(0.95).setFill()
-    sparkle.fill()
-
-    image.unlockFocus()
-    return image
-}
-
-func drawStatusBarIcon(size: CGFloat) -> NSImage {
-    let image = NSImage(size: NSSize(width: size, height: size))
-    image.lockFocus()
-
-    let canvas = NSRect(x: 0, y: 0, width: size, height: size)
-    let panelRect = canvas.insetBy(dx: size * 0.12, dy: size * 0.14)
-    let panel = NSBezierPath(roundedRect: panelRect, xRadius: size * 0.18, yRadius: size * 0.18)
-
-    NSColor.black.setStroke()
-    panel.lineWidth = size * 0.08
-    panel.stroke()
-
-    let divider = NSBezierPath()
-    divider.move(to: NSPoint(x: panelRect.minX + panelRect.width * 0.42, y: panelRect.minY + panelRect.height * 0.2))
-    divider.line(to: NSPoint(x: panelRect.minX + panelRect.width * 0.58, y: panelRect.maxY - panelRect.height * 0.2))
-    divider.lineWidth = size * 0.07
-    divider.lineCapStyle = .round
-    divider.stroke()
-
-    let attributes: [NSAttributedString.Key: Any] = [
-        .foregroundColor: NSColor.black,
-        .paragraphStyle: paragraphStyle(alignment: .center)
-    ]
-
-    let leftFont = NSFont.systemFont(ofSize: size * 0.28, weight: .heavy)
-    let rightFont = NSFont.systemFont(ofSize: size * 0.25, weight: .heavy)
-    let leftRect = NSRect(x: panelRect.minX + panelRect.width * 0.04, y: panelRect.minY + panelRect.height * 0.16, width: panelRect.width * 0.3, height: panelRect.height * 0.38)
-    let rightRect = NSRect(x: panelRect.minX + panelRect.width * 0.58, y: panelRect.minY + panelRect.height * 0.14, width: panelRect.width * 0.22, height: panelRect.height * 0.38)
-    ("A" as NSString).draw(in: leftRect, withAttributes: attributes.merging([.font: leftFont]) { _, new in new })
-    ("文" as NSString).draw(in: rightRect, withAttributes: attributes.merging([.font: rightFont]) { _, new in new })
-
-    image.unlockFocus()
-    return image
-}
-
-try savePNG(image: drawAppIcon(size: 1024), to: appIconPath)
-try savePNG(image: drawStatusBarIcon(size: 36), to: statusBarIconPath)
+try renderPNG(named: "eztranslator-logo.svg", to: "AppIcon-1024.png")
+try renderPNG(named: "eztranslator-logo.svg", to: "AppIcon-2048.png", scale: 2)
+try renderPNG(named: "eztranslator-logo.svg", to: "AppIcon-4096.png", scale: 4)
+try renderPNG(named: "eztranslator-menu-bar.svg", to: "StatusBarIconTemplate.png", scale: 2)
